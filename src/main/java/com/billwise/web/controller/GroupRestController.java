@@ -18,13 +18,16 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.DeleteMapping;
+import com.billwise.web.dto.group.AddGroupMemberRequest;
+import com.billwise.web.dto.group.GroupMemberResponse;
 
 import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/groups")
-/** REST endpoints for group management; authorization remains in GroupService. */
+/**
+ * REST endpoints for group management; authorization remains in GroupService.
+ */
 public class GroupRestController {
 
     private final GroupService groupService;
@@ -69,6 +72,29 @@ public class GroupRestController {
             Authentication authentication) {
 
         return groupService.updateGroup(
+                groupId,
+                authentication.getName(),
+                request);
+    }
+
+    @GetMapping("/{groupId}/members")
+    public List<GroupMemberResponse> findMembers(
+            @PathVariable Long groupId,
+            Authentication authentication) {
+
+        return groupService.findMembers(
+                groupId,
+                authentication.getName());
+    }
+
+    @PostMapping("/{groupId}/members")
+    @ResponseStatus(HttpStatus.CREATED)
+    public GroupMemberResponse addMember(
+            @PathVariable Long groupId,
+            @Valid @RequestBody AddGroupMemberRequest request,
+            Authentication authentication) {
+
+        return groupService.addMember(
                 groupId,
                 authentication.getName(),
                 request);
