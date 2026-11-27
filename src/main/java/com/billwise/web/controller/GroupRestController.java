@@ -4,6 +4,7 @@ import com.billwise.service.GroupService;
 import com.billwise.web.dto.group.GroupResponse;
 
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -98,5 +99,29 @@ public class GroupRestController {
                 groupId,
                 authentication.getName(),
                 request);
+    }
+
+    @DeleteMapping("/{groupId}/members/{userId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeMember(
+            @PathVariable Long groupId,
+            @PathVariable Long userId,
+            Authentication authentication) {
+
+        groupService.removeMember(
+                groupId,
+                userId,
+                authentication.getName());
+    }
+
+    @DeleteMapping("/{groupId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteGroup(
+            @PathVariable Long groupId,
+            Authentication authentication) {
+
+        groupService.deleteGroup(
+                groupId,
+                authentication.getName());
     }
 }
