@@ -18,6 +18,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.web.authentication.logout.SecurityContextLogoutHandler;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -28,6 +29,7 @@ public class AuthRestController {
     private final UserLoginService loginService;
     private final UserRepository userRepository;
     private final SecurityContextRepository securityContextRepository;
+    private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
 
     public AuthRestController(
             UserRegistrationService registrationService,
@@ -74,5 +76,29 @@ public class AuthRestController {
                 .orElseThrow();
 
         return UserResponse.from(user);
+    }
+
+    @GetMapping("/me")
+    public UserResponse currentUser(
+            Authentication authentication) {
+
+        User user = userRepository
+                .findByUsername(authentication.getName())
+                .orElseThrow();
+
+        return UserResponse.from(user);
+    }
+
+    @PostMapping("/logout")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void logout(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            Authentication authentication) {
+
+        logoutHandler.logout(
+                request,
+                response,
+                authentication);
     }
 }
