@@ -14,6 +14,8 @@ import com.billwise.web.dto.group.GroupResponse;
 import com.billwise.exception.ConflictException;
 import com.billwise.web.dto.group.AddGroupMemberRequest;
 import com.billwise.web.dto.group.GroupMemberResponse;
+import com.billwise.repository.ExpenseRepository;
+import com.billwise.repository.ExpenseShareRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,21 +24,31 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Owns group CRUD and keeps membership/owner authorization in the service layer. */
+/**
+ * Owns group CRUD and keeps membership/owner authorization in the service
+ * layer.
+ */
 @Service
 public class GroupService {
 
         private final UserRepository userRepository;
         private final ExpenseGroupRepository groupRepository;
         private final GroupMemberRepository memberRepository;
+        private final ExpenseRepository expenseRepository;
+        private final ExpenseShareRepository shareRepository;
 
         public GroupService(
                         UserRepository userRepository,
                         ExpenseGroupRepository groupRepository,
-                        GroupMemberRepository memberRepository) {
+                        GroupMemberRepository memberRepository,
+                        ExpenseRepository expenseRepository,
+                        ExpenseShareRepository shareRepository) {
+
                 this.userRepository = userRepository;
                 this.groupRepository = groupRepository;
                 this.memberRepository = memberRepository;
+                this.expenseRepository = expenseRepository;
+                this.shareRepository = shareRepository;
         }
 
         @Transactional
@@ -170,6 +182,18 @@ public class GroupService {
                                 .orElseThrow(() -> new ResourceNotFoundException(
                                                 "Group member not found"));
 
+                boolean paidForExpense = expenseRepository.existsByGroupIdAndPayerId(
+                                groupId,
+                                userId);
+
+                boolean participatedInExpense = shareRepository.existsByExpense_Group_IdAndParticipant_Id(
+                                groupId,
+                                userId);
+
+                if (paidForExpense || participatedInExpense) {
+                        throw new ConflictException(
+                                        "This member cannot be removed because they are involved in existing expenses");
+                }
                 memberRepository.delete(membership);
         }
 

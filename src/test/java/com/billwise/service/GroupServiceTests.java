@@ -12,6 +12,8 @@ import com.billwise.web.dto.group.GroupResponse;
 import com.billwise.exception.ForbiddenOperationException;
 import com.billwise.web.dto.group.AddGroupMemberRequest;
 import com.billwise.exception.ConflictException;
+import com.billwise.repository.ExpenseRepository;
+import com.billwise.repository.ExpenseShareRepository;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -44,6 +46,12 @@ class GroupServiceTests {
 
         @InjectMocks
         private GroupService groupService;
+
+        @Mock
+        private ExpenseRepository expenseRepository;
+
+        @Mock
+        private ExpenseShareRepository shareRepository;
 
         @Test
         void createsGroupAndOwnerMembership() {

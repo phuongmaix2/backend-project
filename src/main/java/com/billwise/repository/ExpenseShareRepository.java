@@ -9,15 +9,17 @@ import java.util.List;
 /** Database access for participant share snapshots. */
 
 public interface ExpenseShareRepository
-        extends JpaRepository<ExpenseShare, Long> {
+                extends JpaRepository<ExpenseShare, Long> {
 
-    List<ExpenseShare> findByExpenseId(
-            Long expenseId
-    );
+        List<ExpenseShare> findByExpenseId(
+                        Long expenseId);
 
-    List<ExpenseShare> findByParticipantId(
-            Long participantId
-    );
+        List<ExpenseShare> findByParticipantId(
+                        Long participantId);
 
-    void deleteByExpenseId(Long expenseId);
+        void deleteByExpenseId(Long expenseId);
+
+        boolean existsByExpense_Group_IdAndParticipant_Id(
+                        Long groupId,
+                        Long participantId);
 }
