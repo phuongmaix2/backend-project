@@ -17,56 +17,69 @@ import java.util.List;
 /** REST endpoints for personal and group expense operations. */
 public class ExpenseRestController {
 
-    private final ExpenseService expenseService;
+        private final ExpenseService expenseService;
 
-    public ExpenseRestController(
-            ExpenseService expenseService) {
+        public ExpenseRestController(
+                        ExpenseService expenseService) {
 
-        this.expenseService = expenseService;
-    }
+                this.expenseService = expenseService;
+        }
 
-    @GetMapping("/expenses/personal")
-    public List<ExpenseResponse> findPersonalExpenses(
-            Authentication authentication) {
+        @GetMapping("/expenses/personal")
+        public List<ExpenseResponse> findPersonalExpenses(
+                        Authentication authentication) {
 
-        return expenseService.findPersonalExpenses(
-                authentication.getName());
-    }
+                return expenseService.findPersonalExpenses(
+                                authentication.getName());
+        }
 
-    @GetMapping("/groups/{groupId}/expenses")
-    public List<ExpenseResponse> findGroupExpenses(
-            @PathVariable Long groupId,
-            Authentication authentication) {
+        @GetMapping("/groups/{groupId}/expenses")
+        public List<ExpenseResponse> findGroupExpenses(
+                        @PathVariable Long groupId,
+                        Authentication authentication) {
 
-        return expenseService.findGroupExpenses(
-                groupId,
-                authentication.getName());
-    }
+                return expenseService.findGroupExpenses(
+                                groupId,
+                                authentication.getName());
+        }
 
-    @PostMapping("/groups/{groupId}/expenses")
-    @ResponseStatus(HttpStatus.CREATED)
-    public ExpenseResponse createGroupExpense(
-            @PathVariable Long groupId,
-            @Valid @RequestBody ExpenseRequest request,
-            Authentication authentication) {
+        @PostMapping("/groups/{groupId}/expenses")
+        @ResponseStatus(HttpStatus.CREATED)
+        public ExpenseResponse createGroupExpense(
+                        @PathVariable Long groupId,
+                        @Valid @RequestBody ExpenseRequest request,
+                        Authentication authentication) {
 
-        request.setGroupId(groupId);
+                request.setGroupId(groupId);
 
-        return expenseService.createExpense(
-                authentication.getName(),
-                request);
-    }
+                return expenseService.createExpense(
+                                authentication.getName(),
+                                request);
+        }
 
-    @PostMapping("/expenses/personal")
-    @ResponseStatus(HttpStatus.CREATED)
-    public ExpenseResponse createPersonalExpense(
-            @Valid @RequestBody ExpenseRequest request,
-            Authentication authentication) {
+        @PostMapping("/expenses/personal")
+        @ResponseStatus(HttpStatus.CREATED)
+        public ExpenseResponse createPersonalExpense(
+                        @Valid @RequestBody ExpenseRequest request,
+                        Authentication authentication) {
 
-        request.setGroupId(null);
+                request.setGroupId(null);
 
-        return expenseService.createExpense(
-                authentication.getName(),
-                request);
-    }
+                return expenseService.createExpense(
+                                authentication.getName(),
+                                request);
+        }
+
+        @DeleteMapping("/groups/{groupId}/expenses/{expenseId}")
+        @ResponseStatus(HttpStatus.NO_CONTENT)
+        public void deleteGroupExpense(
+                        @PathVariable Long groupId,
+                        @PathVariable Long expenseId,
+                        Authentication authentication) {
+
+                expenseService.deleteGroupExpense(
+                                groupId,
+                                expenseId,
+                                authentication.getName());
+        }
 }

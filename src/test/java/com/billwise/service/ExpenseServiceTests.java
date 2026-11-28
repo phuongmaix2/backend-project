@@ -263,4 +263,48 @@ class ExpenseServiceTests {
         assertThat(shares.get(2).getShareAmount())
                 .isEqualByComparingTo("3.33");
     }
+
+    @Test
+    void allowsExpenseCreatorToDeleteGroupExpense() {
+        User creator = mock(User.class);
+        User owner = mock(User.class);
+        ExpenseGroup group = mock(ExpenseGroup.class);
+        Expense expense = mock(Expense.class);
+
+        when(creator.getId()).thenReturn(1L);
+        when(owner.getId()).thenReturn(2L);
+        when(group.getId()).thenReturn(10L);
+        when(group.getOwner()).thenReturn(owner);
+
+        when(userRepository.findByUsername("alice"))
+                .thenReturn(Optional.of(creator));
+
+        when(groupRepository.findById(10L))
+                .thenReturn(Optional.of(group));
+
+        when(memberRepository.existsByGroupIdAndUserId(
+                10L,
+                1L))
+                .thenReturn(true);
+
+        when(expenseRepository.findById(20L))
+                .thenReturn(Optional.of(expense));
+
+        when(expense.getGroup())
+                .thenReturn(group);
+
+        when(expense.getCreator())
+                .thenReturn(creator);
+
+        expenseService.deleteGroupExpense(
+                10L,
+                20L,
+                "alice");
+
+        verify(expenseShareRepository)
+                .deleteByExpenseId(20L);
+
+        verify(expenseRepository)
+                .delete(expense);
+    }
 }

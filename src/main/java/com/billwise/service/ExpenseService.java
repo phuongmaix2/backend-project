@@ -29,265 +29,312 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
-/** Applies expense validation and creates 
- * the immutable share records used by reports and balances. */
+/**
+ * Applies expense validation and creates
+ * the immutable share records used by reports and balances.
+ */
 @Service
 public class ExpenseService {
 
-    private final ExpenseRepository expenseRepository;
-    private final UserRepository userRepository;
-    private final ExpenseGroupRepository groupRepository;
-    private final GroupMemberRepository memberRepository;
-    private final ExpenseShareRepository expenseShareRepository;
+        private final ExpenseRepository expenseRepository;
+        private final UserRepository userRepository;
+        private final ExpenseGroupRepository groupRepository;
+        private final GroupMemberRepository memberRepository;
+        private final ExpenseShareRepository expenseShareRepository;
 
-    public ExpenseService(
-            ExpenseRepository expenseRepository,
-            UserRepository userRepository,
-            ExpenseGroupRepository groupRepository,
-            GroupMemberRepository memberRepository,
-            ExpenseShareRepository expenseShareRepository) {
-        {
+        public ExpenseService(
+                        ExpenseRepository expenseRepository,
+                        UserRepository userRepository,
+                        ExpenseGroupRepository groupRepository,
+                        GroupMemberRepository memberRepository,
+                        ExpenseShareRepository expenseShareRepository) {
+                {
 
-            this.expenseRepository = expenseRepository;
-            this.userRepository = userRepository;
-            this.groupRepository = groupRepository;
-            this.memberRepository = memberRepository;
-            this.expenseShareRepository = expenseShareRepository;
-        }
-    }
-
-    /** Creates a personal or group expense and 
-     * its participant shares atomically. */
-    @Transactional
-    public ExpenseResponse createExpense(
-            String currentUsername,
-            ExpenseRequest request) {
-
-        User creator = findUser(currentUsername);
-
-        ExpenseGroup group = null;
-
-        if (request.getGroupId() != null) {
-            group = findGroup(request.getGroupId());
-
-            requireMember(group.getId(), creator.getId());
+                        this.expenseRepository = expenseRepository;
+                        this.userRepository = userRepository;
+                        this.groupRepository = groupRepository;
+                        this.memberRepository = memberRepository;
+                        this.expenseShareRepository = expenseShareRepository;
+                }
         }
 
-        User payer = resolvePayer(
-                currentUsername,
-                request.getPayerUsernameOrEmail());
+        /**
+         * Creates a personal or group expense and
+         * its participant shares atomically.
+         */
+        @Transactional
+        public ExpenseResponse createExpense(
+                        String currentUsername,
+                        ExpenseRequest request) {
 
-        if (group == null) {
-            if (!Objects.equals(
-                    payer.getId(),
-                    creator.getId())) {
-                throw new ForbiddenOperationException(
-                        "A personal expense can only belong to you");
-            }
-        } else {
-            requireMember(
-                    group.getId(),
-                    payer.getId());
+                User creator = findUser(currentUsername);
+
+                ExpenseGroup group = null;
+
+                if (request.getGroupId() != null) {
+                        group = findGroup(request.getGroupId());
+
+                        requireMember(group.getId(), creator.getId());
+                }
+
+                User payer = resolvePayer(
+                                currentUsername,
+                                request.getPayerUsernameOrEmail());
+
+                if (group == null) {
+                        if (!Objects.equals(
+                                        payer.getId(),
+                                        creator.getId())) {
+                                throw new ForbiddenOperationException(
+                                                "A personal expense can only belong to you");
+                        }
+                } else {
+                        requireMember(
+                                        group.getId(),
+                                        payer.getId());
+                }
+
+                Expense expense = new Expense(
+                                group,
+                                creator,
+                                payer,
+                                request.getDescription(),
+                                request.getAmount(),
+                                request.getCurrency(),
+                                request.getExpenseDate(),
+                                request.getCategory());
+
+                Expense savedExpense = expenseRepository.save(expense);
+
+                List<User> participants = resolveParticipants(
+                                group,
+                                creator,
+                                request.getParticipantUsernamesOrEmails());
+
+                expenseShareRepository.saveAll(
+                                buildEqualShares(
+                                                savedExpense,
+                                                participants));
+
+                return ExpenseResponse.from(savedExpense);
         }
 
-        Expense expense = new Expense(
-                group,
-                creator,
-                payer,
-                request.getDescription(),
-                request.getAmount(),
-                request.getCurrency(),
-                request.getExpenseDate(),
-                request.getCategory());
+        @Transactional(readOnly = true)
+        public List<ExpenseResponse> findPersonalExpenses(
+                        String currentUsername) {
 
-        Expense savedExpense = expenseRepository.save(expense);
+                User user = findUser(currentUsername);
 
-        List<User> participants = resolveParticipants(
-                group,
-                creator,
-                request.getParticipantUsernamesOrEmails());
-
-        expenseShareRepository.saveAll(
-                buildEqualShares(
-                        savedExpense,
-                        participants));
-
-        return ExpenseResponse.from(savedExpense);
-    }
-
-    @Transactional(readOnly = true)
-    public List<ExpenseResponse> findPersonalExpenses(
-            String currentUsername) {
-
-        User user = findUser(currentUsername);
-
-        return expenseRepository
-                .findByCreatorIdAndGroupIsNullOrderByExpenseDateDesc(
-                        user.getId())
-                .stream()
-                .map(ExpenseResponse::from)
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<ExpenseResponse> findGroupExpenses(
-            Long groupId,
-            String currentUsername) {
-
-        User user = findUser(currentUsername);
-
-        findGroup(groupId);
-
-        requireMember(groupId, user.getId());
-
-        return expenseRepository
-                .findByGroupIdOrderByExpenseDateDesc(groupId)
-                .stream()
-                .map(ExpenseResponse::from)
-                .toList();
-    }
-
-    private List<User> resolveParticipants(
-            ExpenseGroup group,
-            User creator,
-            List<String> participantValues) {
-
-        if (group == null) {
-            return new ArrayList<>(
-                    List.of(creator));
+                return expenseRepository
+                                .findByCreatorIdAndGroupIsNullOrderByExpenseDateDesc(
+                                                user.getId())
+                                .stream()
+                                .map(ExpenseResponse::from)
+                                .toList();
         }
 
-        if (participantValues == null
-                || participantValues.isEmpty()) {
+        @Transactional(readOnly = true)
+        public List<ExpenseResponse> findGroupExpenses(
+                        Long groupId,
+                        String currentUsername) {
 
-            throw new ConflictException(
-                    "At least one participant is required");
+                User user = findUser(currentUsername);
+
+                findGroup(groupId);
+
+                requireMember(groupId, user.getId());
+
+                return expenseRepository
+                                .findByGroupIdOrderByExpenseDateDesc(groupId)
+                                .stream()
+                                .map(ExpenseResponse::from)
+                                .toList();
         }
 
-        List<User> participants = new ArrayList<>();
-        Set<Long> participantIds = new HashSet<>();
+        @Transactional
+        public void deleteGroupExpense(
+                        Long groupId,
+                        Long expenseId,
+                        String currentUsername) {
 
-        for (String participantValue : participantValues) {
-            User participant = findUserByUsernameOrEmail(
-                    participantValue);
+                User currentUser = findUser(currentUsername);
+                ExpenseGroup group = findGroup(groupId);
 
-            requireMember(
-                    group.getId(),
-                    participant.getId());
+                requireMember(groupId, currentUser.getId());
 
-            if (!participantIds.add(participant.getId())) {
-                throw new ConflictException(
-                        "Duplicate participant");
-            }
+                Expense expense = expenseRepository
+                                .findById(expenseId)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                                "Expense not found"));
 
-            participants.add(participant);
+                if (expense.getGroup() == null
+                                || !Objects.equals(
+                                                expense.getGroup().getId(),
+                                                groupId)) {
+
+                        throw new ResourceNotFoundException(
+                                        "Expense not found in this group");
+                }
+
+                boolean isCreator = Objects.equals(
+                                expense.getCreator().getId(),
+                                currentUser.getId());
+
+                boolean isOwner = Objects.equals(
+                                group.getOwner().getId(),
+                                currentUser.getId());
+
+                if (!isCreator && !isOwner) {
+                        throw new ForbiddenOperationException(
+                                        "Only the expense creator or group owner can delete this expense");
+                }
+
+                expenseShareRepository.deleteByExpenseId(expenseId);
+                expenseRepository.delete(expense);
         }
 
-        return participants;
-    }
+        private List<User> resolveParticipants(
+                        ExpenseGroup group,
+                        User creator,
+                        List<String> participantValues) {
 
-    /**
-     * Splits cents exactly. Any remainder is assigned by ascending user id,
-     * making the result deterministic and ensuring shares equal the total.
-     */
-    private List<ExpenseShare> buildEqualShares(
-            Expense expense,
-            List<User> participants) {
+                if (group == null) {
+                        return new ArrayList<>(
+                                        List.of(creator));
+                }
 
-        participants.sort(
-                Comparator.comparing(
-                        User::getId,
-                        Comparator.nullsLast(
-                                Comparator.naturalOrder())));
+                if (participantValues == null
+                                || participantValues.isEmpty()) {
 
-        BigDecimal total = expense.getAmount()
-                .setScale(2, RoundingMode.HALF_UP);
+                        throw new ConflictException(
+                                        "At least one participant is required");
+                }
 
-        long totalCents = total.movePointRight(2)
-                .longValueExact();
+                List<User> participants = new ArrayList<>();
+                Set<Long> participantIds = new HashSet<>();
 
-        long baseCents = totalCents / participants.size();
+                for (String participantValue : participantValues) {
+                        User participant = findUserByUsernameOrEmail(
+                                        participantValue);
 
-        long remainingCents = totalCents % participants.size();
+                        requireMember(
+                                        group.getId(),
+                                        participant.getId());
 
-        List<ExpenseShare> shares = new ArrayList<>();
+                        if (!participantIds.add(participant.getId())) {
+                                throw new ConflictException(
+                                                "Duplicate participant");
+                        }
 
-        for (int index = 0; index < participants.size(); index++) {
+                        participants.add(participant);
+                }
 
-            long participantCents = baseCents
-                    + (index < remainingCents ? 1 : 0);
-
-            BigDecimal shareAmount = BigDecimal.valueOf(participantCents)
-                    .movePointLeft(2);
-
-            shares.add(
-                    new ExpenseShare(
-                            expense,
-                            participants.get(index),
-                            shareAmount));
+                return participants;
         }
 
-        return shares;
-    }
+        /**
+         * Splits cents exactly. Any remainder is assigned by ascending user id,
+         * making the result deterministic and ensuring shares equal the total.
+         */
+        private List<ExpenseShare> buildEqualShares(
+                        Expense expense,
+                        List<User> participants) {
 
-    private User resolvePayer(
-            String currentUsername,
-            String payerUsernameOrEmail) {
+                participants.sort(
+                                Comparator.comparing(
+                                                User::getId,
+                                                Comparator.nullsLast(
+                                                                Comparator.naturalOrder())));
 
-        if (payerUsernameOrEmail == null
-                || payerUsernameOrEmail.isBlank()) {
+                BigDecimal total = expense.getAmount()
+                                .setScale(2, RoundingMode.HALF_UP);
 
-            return findUser(currentUsername);
+                long totalCents = total.movePointRight(2)
+                                .longValueExact();
+
+                long baseCents = totalCents / participants.size();
+
+                long remainingCents = totalCents % participants.size();
+
+                List<ExpenseShare> shares = new ArrayList<>();
+
+                for (int index = 0; index < participants.size(); index++) {
+
+                        long participantCents = baseCents
+                                        + (index < remainingCents ? 1 : 0);
+
+                        BigDecimal shareAmount = BigDecimal.valueOf(participantCents)
+                                        .movePointLeft(2);
+
+                        shares.add(
+                                        new ExpenseShare(
+                                                        expense,
+                                                        participants.get(index),
+                                                        shareAmount));
+                }
+
+                return shares;
         }
 
-        return findUserByUsernameOrEmail(
-                payerUsernameOrEmail);
-    }
+        private User resolvePayer(
+                        String currentUsername,
+                        String payerUsernameOrEmail) {
 
-    private void requireMember(
-            Long groupId,
-            Long userId) {
+                if (payerUsernameOrEmail == null
+                                || payerUsernameOrEmail.isBlank()) {
 
-        boolean isMember = memberRepository.existsByGroupIdAndUserId(
-                groupId,
-                userId);
+                        return findUser(currentUsername);
+                }
 
-        if (!isMember) {
-            throw new ForbiddenOperationException(
-                    "You are not a member of this group");
-        }
-    }
-
-    private User findUser(String username) {
-        String normalizedUsername = username.trim().toLowerCase(Locale.ROOT);
-
-        return userRepository
-                .findByUsername(normalizedUsername)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "User not found"));
-    }
-
-    private User findUserByUsernameOrEmail(
-            String usernameOrEmail) {
-
-        String normalizedValue = usernameOrEmail
-                .trim()
-                .toLowerCase(Locale.ROOT);
-
-        if (normalizedValue.contains("@")) {
-            return userRepository
-                    .findByEmail(normalizedValue)
-                    .orElseThrow(() -> new ResourceNotFoundException(
-                            "User not found"));
+                return findUserByUsernameOrEmail(
+                                payerUsernameOrEmail);
         }
 
-        return findUser(normalizedValue);
-    }
+        private void requireMember(
+                        Long groupId,
+                        Long userId) {
 
-    private ExpenseGroup findGroup(Long groupId) {
-        return groupRepository
-                .findById(groupId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Group not found"));
-    }
+                boolean isMember = memberRepository.existsByGroupIdAndUserId(
+                                groupId,
+                                userId);
+
+                if (!isMember) {
+                        throw new ForbiddenOperationException(
+                                        "You are not a member of this group");
+                }
+        }
+
+        private User findUser(String username) {
+                String normalizedUsername = username.trim().toLowerCase(Locale.ROOT);
+
+                return userRepository
+                                .findByUsername(normalizedUsername)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                                "User not found"));
+        }
+
+        private User findUserByUsernameOrEmail(
+                        String usernameOrEmail) {
+
+                String normalizedValue = usernameOrEmail
+                                .trim()
+                                .toLowerCase(Locale.ROOT);
+
+                if (normalizedValue.contains("@")) {
+                        return userRepository
+                                        .findByEmail(normalizedValue)
+                                        .orElseThrow(() -> new ResourceNotFoundException(
+                                                        "User not found"));
+                }
+
+                return findUser(normalizedValue);
+        }
+
+        private ExpenseGroup findGroup(Long groupId) {
+                return groupRepository
+                                .findById(groupId)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                                "Group not found"));
+        }
+
 }
