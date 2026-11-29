@@ -1,6 +1,7 @@
 package com.billwise.web.controller;
 
 import com.billwise.service.ExpenseService;
+import com.billwise.web.dto.expense.ExpenseDetailResponse;
 import com.billwise.web.dto.expense.ExpenseRequest;
 import com.billwise.web.dto.expense.ExpenseResponse;
 
@@ -40,6 +41,18 @@ public class ExpenseRestController {
 
                 return expenseService.findGroupExpenses(
                                 groupId,
+                                authentication.getName());
+        }
+
+        @GetMapping("/groups/{groupId}/expenses/{expenseId}")
+        public ExpenseDetailResponse findGroupExpenseDetails(
+                        @PathVariable Long groupId,
+                        @PathVariable Long expenseId,
+                        Authentication authentication) {
+
+                return expenseService.findGroupExpenseDetails(
+                                groupId,
+                                expenseId,
                                 authentication.getName());
         }
 

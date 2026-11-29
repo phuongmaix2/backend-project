@@ -12,6 +12,7 @@ import com.billwise.repository.GroupMemberRepository;
 import com.billwise.repository.UserRepository;
 import com.billwise.web.dto.expense.ExpenseRequest;
 import com.billwise.exception.ForbiddenOperationException;
+import com.billwise.exception.ResourceNotFoundException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -219,6 +220,87 @@ class ExpenseServiceTests {
                         com.billwise.exception.BusinessRuleException.class)
                 .hasMessage(
                         "Expense currency must match the group currency");
+    }
+
+    @Test
+    void returnsGroupExpenseDetailsWithSharesSortedByUsername() {
+        User alice = mock(User.class);
+        User bob = mock(User.class);
+        ExpenseGroup group = mock(ExpenseGroup.class);
+        Expense expense = mock(Expense.class);
+        ExpenseShare aliceShare = mock(ExpenseShare.class);
+        ExpenseShare bobShare = mock(ExpenseShare.class);
+
+        when(alice.getId()).thenReturn(1L);
+        when(alice.getUsername()).thenReturn("alice");
+        when(bob.getUsername()).thenReturn("bob");
+        when(group.getId()).thenReturn(10L);
+        when(expense.getId()).thenReturn(100L);
+        when(expense.getGroup()).thenReturn(group);
+        when(expense.getCreator()).thenReturn(alice);
+        when(expense.getPayer()).thenReturn(alice);
+        when(expense.getDescription()).thenReturn("Dinner");
+        when(expense.getAmount()).thenReturn(new BigDecimal("30.00"));
+        when(expense.getCurrency()).thenReturn("EUR");
+        when(expense.getExpenseDate()).thenReturn(LocalDate.of(2026, 11, 29));
+        when(expense.getCategory()).thenReturn(ExpenseCategory.FOOD);
+        when(aliceShare.getParticipant()).thenReturn(alice);
+        when(aliceShare.getShareAmount()).thenReturn(new BigDecimal("10.00"));
+        when(bobShare.getParticipant()).thenReturn(bob);
+        when(bobShare.getShareAmount()).thenReturn(new BigDecimal("20.00"));
+
+        when(userRepository.findByUsername("alice"))
+                .thenReturn(Optional.of(alice));
+        when(groupRepository.findById(10L))
+                .thenReturn(Optional.of(group));
+        when(memberRepository.existsByGroupIdAndUserId(10L, 1L))
+                .thenReturn(true);
+        when(expenseRepository.findById(100L))
+                .thenReturn(Optional.of(expense));
+        when(expenseShareRepository.findByExpenseId(100L))
+                .thenReturn(List.of(bobShare, aliceShare));
+
+        var response = expenseService.findGroupExpenseDetails(
+                10L,
+                100L,
+                "alice");
+
+        assertThat(response.description()).isEqualTo("Dinner");
+        assertThat(response.shares())
+                .extracting(share -> share.participantUsername())
+                .containsExactly("alice", "bob");
+        assertThat(response.shares())
+                .extracting(share -> share.shareAmount())
+                .containsExactly(
+                        new BigDecimal("10.00"),
+                        new BigDecimal("20.00"));
+    }
+
+    @Test
+    void rejectsExpenseDetailsFromAnotherGroup() {
+        User alice = mock(User.class);
+        ExpenseGroup requestedGroup = mock(ExpenseGroup.class);
+        ExpenseGroup otherGroup = mock(ExpenseGroup.class);
+        Expense expense = mock(Expense.class);
+
+        when(alice.getId()).thenReturn(1L);
+        when(otherGroup.getId()).thenReturn(20L);
+        when(expense.getGroup()).thenReturn(otherGroup);
+        when(userRepository.findByUsername("alice"))
+                .thenReturn(Optional.of(alice));
+        when(groupRepository.findById(10L))
+                .thenReturn(Optional.of(requestedGroup));
+        when(memberRepository.existsByGroupIdAndUserId(10L, 1L))
+                .thenReturn(true);
+        when(expenseRepository.findById(100L))
+                .thenReturn(Optional.of(expense));
+
+        assertThatThrownBy(() -> expenseService.findGroupExpenseDetails(
+                10L,
+                100L,
+                "alice"))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Expense not found in this group");
     }
 
     @Test

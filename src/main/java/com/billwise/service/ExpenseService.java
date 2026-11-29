@@ -11,6 +11,7 @@ import com.billwise.repository.GroupMemberRepository;
 import com.billwise.repository.UserRepository;
 import com.billwise.web.dto.expense.ExpenseRequest;
 import com.billwise.web.dto.expense.ExpenseResponse;
+import com.billwise.web.dto.expense.ExpenseDetailResponse;
 import com.billwise.repository.ExpenseShareRepository;
 import com.billwise.domain.ExpenseShare;
 import com.billwise.exception.ConflictException;
@@ -171,6 +172,42 @@ public class ExpenseService {
                                 .stream()
                                 .map(ExpenseResponse::from)
                                 .toList();
+        }
+
+        @Transactional(readOnly = true)
+        public ExpenseDetailResponse findGroupExpenseDetails(
+                        Long groupId,
+                        Long expenseId,
+                        String currentUsername) {
+
+                User user = findUser(currentUsername);
+
+                findGroup(groupId);
+                requireMember(groupId, user.getId());
+
+                Expense expense = expenseRepository
+                                .findById(expenseId)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                                "Expense not found"));
+
+                if (expense.getGroup() == null
+                                || !Objects.equals(
+                                                expense.getGroup().getId(),
+                                                groupId)) {
+
+                        throw new ResourceNotFoundException(
+                                        "Expense not found in this group");
+                }
+
+                List<ExpenseShare> shares = expenseShareRepository
+                                .findByExpenseId(expenseId)
+                                .stream()
+                                .sorted(Comparator.comparing(
+                                                share -> share.getParticipant().getUsername(),
+                                                String.CASE_INSENSITIVE_ORDER))
+                                .toList();
+
+                return ExpenseDetailResponse.from(expense, shares);
         }
 
         @Transactional
