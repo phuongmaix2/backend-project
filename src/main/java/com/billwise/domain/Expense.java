@@ -117,6 +117,10 @@ public class Expense {
         this.description = description.trim();
     }
 
+    public void setPayer(User payer) {
+        this.payer = payer;
+    }
+
     public void setAmount(BigDecimal amount) {
         this.amount = amount;
     }

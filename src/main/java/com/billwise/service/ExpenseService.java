@@ -211,6 +211,85 @@ public class ExpenseService {
         }
 
         @Transactional
+        public ExpenseResponse updateGroupExpense(
+                        Long groupId,
+                        Long expenseId,
+                        String currentUsername,
+                        ExpenseRequest request) {
+
+                User currentUser = findUser(currentUsername);
+                ExpenseGroup group = findGroup(groupId);
+
+                requireMember(groupId, currentUser.getId());
+
+                Expense expense = expenseRepository
+                                .findById(expenseId)
+                                .orElseThrow(() -> new ResourceNotFoundException(
+                                                "Expense not found"));
+
+                if (expense.getGroup() == null
+                                || !Objects.equals(
+                                                expense.getGroup().getId(),
+                                                groupId)) {
+
+                        throw new ResourceNotFoundException(
+                                        "Expense not found in this group");
+                }
+
+                boolean isCreator = Objects.equals(
+                                expense.getCreator().getId(),
+                                currentUser.getId());
+
+                boolean isOwner = Objects.equals(
+                                group.getOwner().getId(),
+                                currentUser.getId());
+
+                if (!isCreator && !isOwner) {
+                        throw new ForbiddenOperationException(
+                                        "Only the expense creator or group owner can edit this expense");
+                }
+
+                requireMatchingCurrency(group, request.getCurrency());
+
+                User payer = resolvePayer(
+                                currentUsername,
+                                request.getPayerUsernameOrEmail());
+
+                requireMember(groupId, payer.getId());
+
+                List<User> participants = resolveParticipants(
+                                group,
+                                currentUser,
+                                request.getParticipantUsernamesOrEmails());
+
+                SplitMethod splitMethod = request.getSplitMethod() == null
+                                ? SplitMethod.EQUAL
+                                : request.getSplitMethod();
+
+                expense.setPayer(payer);
+                expense.setDescription(request.getDescription());
+                expense.setAmount(request.getAmount());
+                expense.setCurrency(request.getCurrency());
+                expense.setExpenseDate(request.getExpenseDate());
+                expense.setCategory(request.getCategory());
+
+                List<ExpenseShare> shares = buildShares(
+                                expense,
+                                splitMethod,
+                                participants,
+                                request.getParticipantUsernamesOrEmails(),
+                                request.getSplitValues());
+
+                expenseShareRepository.deleteByExpenseId(expenseId);
+                expenseShareRepository.flush();
+
+                Expense savedExpense = expenseRepository.save(expense);
+                expenseShareRepository.saveAll(shares);
+
+                return ExpenseResponse.from(savedExpense);
+        }
+
+        @Transactional
         public void deleteGroupExpense(
                         Long groupId,
                         Long expenseId,

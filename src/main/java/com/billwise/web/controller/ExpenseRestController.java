@@ -70,6 +70,22 @@ public class ExpenseRestController {
                                 request);
         }
 
+        @PutMapping("/groups/{groupId}/expenses/{expenseId}")
+        public ExpenseResponse updateGroupExpense(
+                        @PathVariable Long groupId,
+                        @PathVariable Long expenseId,
+                        @Valid @RequestBody ExpenseRequest request,
+                        Authentication authentication) {
+
+                request.setGroupId(groupId);
+
+                return expenseService.updateGroupExpense(
+                                groupId,
+                                expenseId,
+                                authentication.getName(),
+                                request);
+        }
+
         @PostMapping("/expenses/personal")
         @ResponseStatus(HttpStatus.CREATED)
         public ExpenseResponse createPersonalExpense(

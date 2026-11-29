@@ -610,6 +610,114 @@ class ExpenseServiceTests {
     }
 
     @Test
+    void allowsExpenseCreatorToEditAndRebuildShares() {
+        User alice = mock(User.class);
+        User bob = mock(User.class);
+        User owner = mock(User.class);
+        ExpenseGroup group = mock(ExpenseGroup.class);
+
+        when(alice.getId()).thenReturn(1L);
+        when(alice.getUsername()).thenReturn("alice");
+        when(bob.getId()).thenReturn(2L);
+        when(bob.getUsername()).thenReturn("bob");
+        when(owner.getId()).thenReturn(3L);
+        when(group.getId()).thenReturn(10L);
+        when(group.getOwner()).thenReturn(owner);
+        when(group.getBaseCurrency()).thenReturn("EUR");
+
+        Expense expense = new Expense(
+                group,
+                alice,
+                alice,
+                "Old dinner",
+                new BigDecimal("10.00"),
+                "EUR",
+                LocalDate.of(2026, 11, 28),
+                ExpenseCategory.FOOD);
+
+        when(userRepository.findByUsername("alice"))
+                .thenReturn(Optional.of(alice));
+        when(userRepository.findByUsername("bob"))
+                .thenReturn(Optional.of(bob));
+        when(groupRepository.findById(10L))
+                .thenReturn(Optional.of(group));
+        when(memberRepository.existsByGroupIdAndUserId(
+                org.mockito.ArgumentMatchers.eq(10L),
+                any(Long.class)))
+                .thenReturn(true);
+        when(expenseRepository.findById(100L))
+                .thenReturn(Optional.of(expense));
+        when(expenseRepository.save(any(Expense.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExpenseRequest request = new ExpenseRequest();
+        request.setGroupId(10L);
+        request.setPayerUsernameOrEmail("bob");
+        request.setParticipantUsernamesOrEmails(
+                List.of("alice", "bob"));
+        request.setDescription("Updated dinner");
+        request.setAmount(new BigDecimal("20.00"));
+        request.setCurrency("EUR");
+        request.setExpenseDate(LocalDate.of(2026, 11, 29));
+        request.setCategory(ExpenseCategory.FOOD);
+        request.setSplitMethod(SplitMethod.EQUAL);
+
+        var response = expenseService.updateGroupExpense(
+                10L,
+                100L,
+                "alice",
+                request);
+
+        assertThat(response.description()).isEqualTo("Updated dinner");
+        assertThat(response.amount()).isEqualByComparingTo("20.00");
+        assertThat(response.payerUsername()).isEqualTo("bob");
+
+        verify(expenseShareRepository).deleteByExpenseId(100L);
+        verify(expenseShareRepository).flush();
+
+        List<ExpenseShare> shares = savedShares();
+        assertThat(shares).hasSize(2);
+        assertThat(shares.get(0).getShareAmount())
+                .isEqualByComparingTo("10.00");
+        assertThat(shares.get(1).getShareAmount())
+                .isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void rejectsEditByMemberWhoIsNeitherCreatorNorOwner() {
+        User creator = mock(User.class);
+        User owner = mock(User.class);
+        User member = mock(User.class);
+        ExpenseGroup group = mock(ExpenseGroup.class);
+        Expense expense = mock(Expense.class);
+
+        when(creator.getId()).thenReturn(1L);
+        when(owner.getId()).thenReturn(2L);
+        when(member.getId()).thenReturn(3L);
+        when(group.getId()).thenReturn(10L);
+        when(group.getOwner()).thenReturn(owner);
+        when(expense.getGroup()).thenReturn(group);
+        when(expense.getCreator()).thenReturn(creator);
+        when(userRepository.findByUsername("charlie"))
+                .thenReturn(Optional.of(member));
+        when(groupRepository.findById(10L))
+                .thenReturn(Optional.of(group));
+        when(memberRepository.existsByGroupIdAndUserId(10L, 3L))
+                .thenReturn(true);
+        when(expenseRepository.findById(100L))
+                .thenReturn(Optional.of(expense));
+
+        assertThatThrownBy(() -> expenseService.updateGroupExpense(
+                10L,
+                100L,
+                "charlie",
+                new ExpenseRequest()))
+                .isInstanceOf(ForbiddenOperationException.class)
+                .hasMessage(
+                        "Only the expense creator or group owner can edit this expense");
+    }
+
+    @Test
     void allowsExpenseCreatorToDeleteGroupExpense() {
         User creator = mock(User.class);
         User owner = mock(User.class);
