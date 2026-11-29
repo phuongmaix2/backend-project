@@ -112,6 +112,7 @@ class ExpenseServiceTests {
         when(user.getUsername()).thenReturn("alice");
 
         when(group.getId()).thenReturn(10L);
+        when(group.getBaseCurrency()).thenReturn("EUR");
 
         when(userRepository.findByUsername("alice"))
                 .thenReturn(Optional.of(user));
@@ -188,6 +189,39 @@ class ExpenseServiceTests {
     }
 
     @Test
+    void rejectsExpenseCurrencyDifferentFromGroupCurrency() {
+        User user = mock(User.class);
+        ExpenseGroup group = mock(ExpenseGroup.class);
+
+        when(user.getId()).thenReturn(1L);
+        when(group.getId()).thenReturn(10L);
+        when(group.getBaseCurrency()).thenReturn("EUR");
+
+        when(userRepository.findByUsername("alice"))
+                .thenReturn(Optional.of(user));
+
+        when(groupRepository.findById(10L))
+                .thenReturn(Optional.of(group));
+
+        when(memberRepository.existsByGroupIdAndUserId(
+                10L,
+                1L))
+                .thenReturn(true);
+
+        ExpenseRequest request = new ExpenseRequest();
+        request.setGroupId(10L);
+        request.setCurrency("USD");
+
+        assertThatThrownBy(() -> expenseService.createExpense(
+                "alice",
+                request))
+                .isInstanceOf(
+                        com.billwise.exception.BusinessRuleException.class)
+                .hasMessage(
+                        "Expense currency must match the group currency");
+    }
+
+    @Test
     void splitsAmountEquallyAndAssignsRemainderCents() {
         User alice = mock(User.class);
         User bob = mock(User.class);
@@ -202,6 +236,7 @@ class ExpenseServiceTests {
         when(charlie.getId()).thenReturn(3L);
 
         when(group.getId()).thenReturn(10L);
+        when(group.getBaseCurrency()).thenReturn("EUR");
 
         when(userRepository.findByUsername("alice"))
                 .thenReturn(Optional.of(alice));
@@ -279,6 +314,7 @@ class ExpenseServiceTests {
         when(bob.getId()).thenReturn(2L);
         when(charlie.getId()).thenReturn(3L);
         when(group.getId()).thenReturn(10L);
+        when(group.getBaseCurrency()).thenReturn("EUR");
 
         when(userRepository.findByUsername("alice"))
                 .thenReturn(Optional.of(alice));

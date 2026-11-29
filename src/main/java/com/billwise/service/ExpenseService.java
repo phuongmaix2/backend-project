@@ -90,6 +90,9 @@ public class ExpenseService {
                         group = findGroup(request.getGroupId());
 
                         requireMember(group.getId(), creator.getId());
+                        requireMatchingCurrency(
+                                        group,
+                                        request.getCurrency());
                 }
 
                 User payer = resolvePayer(
@@ -473,6 +476,19 @@ public class ExpenseService {
                 if (!isMember) {
                         throw new ForbiddenOperationException(
                                         "You are not a member of this group");
+                }
+        }
+
+        private void requireMatchingCurrency(
+                        ExpenseGroup group,
+                        String expenseCurrency) {
+
+                if (expenseCurrency == null
+                                || !group.getBaseCurrency().equalsIgnoreCase(
+                                                expenseCurrency.trim())) {
+
+                        throw new BusinessRuleException(
+                                        "Expense currency must match the group currency");
                 }
         }
 
