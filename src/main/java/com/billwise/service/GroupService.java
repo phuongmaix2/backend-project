@@ -16,6 +16,7 @@ import com.billwise.web.dto.group.AddGroupMemberRequest;
 import com.billwise.web.dto.group.GroupMemberResponse;
 import com.billwise.repository.ExpenseRepository;
 import com.billwise.repository.ExpenseShareRepository;
+import com.billwise.repository.SettlementRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,19 +37,22 @@ public class GroupService {
         private final GroupMemberRepository memberRepository;
         private final ExpenseRepository expenseRepository;
         private final ExpenseShareRepository shareRepository;
+        private final SettlementRepository settlementRepository;
 
         public GroupService(
                         UserRepository userRepository,
                         ExpenseGroupRepository groupRepository,
                         GroupMemberRepository memberRepository,
                         ExpenseRepository expenseRepository,
-                        ExpenseShareRepository shareRepository) {
+                        ExpenseShareRepository shareRepository,
+                        SettlementRepository settlementRepository) {
 
                 this.userRepository = userRepository;
                 this.groupRepository = groupRepository;
                 this.memberRepository = memberRepository;
                 this.expenseRepository = expenseRepository;
                 this.shareRepository = shareRepository;
+                this.settlementRepository = settlementRepository;
         }
 
         @Transactional
@@ -190,9 +194,18 @@ public class GroupService {
                                 groupId,
                                 userId);
 
-                if (paidForExpense || participatedInExpense) {
+                boolean participatedInSettlement = settlementRepository
+                                .existsByGroupIdAndPayerIdOrGroupIdAndPayeeId(
+                                                groupId,
+                                                userId,
+                                                groupId,
+                                                userId);
+
+                if (paidForExpense
+                                || participatedInExpense
+                                || participatedInSettlement) {
                         throw new ConflictException(
-                                        "This member cannot be removed because they are involved in existing expenses");
+                                        "This member cannot be removed because they are involved in existing expenses or settlements");
                 }
                 memberRepository.delete(membership);
         }

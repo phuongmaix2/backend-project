@@ -14,6 +14,7 @@ import com.billwise.web.dto.group.AddGroupMemberRequest;
 import com.billwise.exception.ConflictException;
 import com.billwise.repository.ExpenseRepository;
 import com.billwise.repository.ExpenseShareRepository;
+import com.billwise.repository.SettlementRepository;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -52,6 +53,9 @@ class GroupServiceTests {
 
         @Mock
         private ExpenseShareRepository shareRepository;
+
+        @Mock
+        private SettlementRepository settlementRepository;
 
         @Test
         void createsGroupAndOwnerMembership() {

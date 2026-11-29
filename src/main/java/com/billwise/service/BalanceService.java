@@ -4,6 +4,7 @@ import com.billwise.domain.Expense;
 import com.billwise.domain.ExpenseGroup;
 import com.billwise.domain.ExpenseShare;
 import com.billwise.domain.GroupMember;
+import com.billwise.domain.Settlement;
 import com.billwise.domain.User;
 import com.billwise.exception.ForbiddenOperationException;
 import com.billwise.exception.ResourceNotFoundException;
@@ -11,6 +12,7 @@ import com.billwise.repository.ExpenseGroupRepository;
 import com.billwise.repository.ExpenseRepository;
 import com.billwise.repository.ExpenseShareRepository;
 import com.billwise.repository.GroupMemberRepository;
+import com.billwise.repository.SettlementRepository;
 import com.billwise.repository.UserRepository;
 import com.billwise.web.dto.balance.BalanceResponse;
 
@@ -32,19 +34,22 @@ public class BalanceService {
     private final GroupMemberRepository memberRepository;
     private final ExpenseRepository expenseRepository;
     private final ExpenseShareRepository shareRepository;
+    private final SettlementRepository settlementRepository;
 
     public BalanceService(
             UserRepository userRepository,
             ExpenseGroupRepository groupRepository,
             GroupMemberRepository memberRepository,
             ExpenseRepository expenseRepository,
-            ExpenseShareRepository shareRepository) {
+            ExpenseShareRepository shareRepository,
+            SettlementRepository settlementRepository) {
 
         this.userRepository = userRepository;
         this.groupRepository = groupRepository;
         this.memberRepository = memberRepository;
         this.expenseRepository = expenseRepository;
         this.shareRepository = shareRepository;
+        this.settlementRepository = settlementRepository;
     }
 
     /**
@@ -104,6 +109,24 @@ public class BalanceService {
                                 .subtract(
                                         share.getShareAmount()));
             }
+        }
+
+        List<Settlement> settlements = settlementRepository
+                .findByGroupIdOrderByCreatedAtAscIdAsc(groupId);
+
+        for (Settlement settlement : settlements) {
+            Long payerId = settlement.getPayer().getId();
+            Long payeeId = settlement.getPayee().getId();
+
+            balances.put(
+                    payerId,
+                    balances.get(payerId)
+                            .add(settlement.getAmount()));
+
+            balances.put(
+                    payeeId,
+                    balances.get(payeeId)
+                            .subtract(settlement.getAmount()));
         }
 
         return members.stream()
