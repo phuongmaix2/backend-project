@@ -166,7 +166,8 @@ public class ExpenseService {
                 requireMember(groupId, user.getId());
 
                 return expenseRepository
-                                .findByGroupIdOrderByExpenseDateDesc(groupId)
+                                .findByGroupIdOrderByExpenseDateDescCreatedAtDescIdDesc(
+                                                groupId)
                                 .stream()
                                 .map(ExpenseResponse::from)
                                 .toList();

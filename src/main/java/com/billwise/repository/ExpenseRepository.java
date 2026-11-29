@@ -17,6 +17,9 @@ public interface ExpenseRepository
         List<Expense> findByGroupIdOrderByExpenseDateDesc(
                         Long groupId);
 
+        List<Expense> findByGroupIdOrderByExpenseDateDescCreatedAtDescIdDesc(
+                        Long groupId);
+
         List<Expense> findByPayerIdOrderByExpenseDateDesc(
                         Long payerId);
 
