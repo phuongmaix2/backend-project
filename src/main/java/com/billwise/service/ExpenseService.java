@@ -14,12 +14,16 @@ import com.billwise.web.dto.expense.ExpenseResponse;
 import com.billwise.repository.ExpenseShareRepository;
 import com.billwise.domain.ExpenseShare;
 import com.billwise.exception.ConflictException;
+import com.billwise.exception.BusinessRuleException;
+import com.billwise.domain.SplitMethod;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 import org.springframework.stereotype.Service;
@@ -69,6 +73,17 @@ public class ExpenseService {
 
                 User creator = findUser(currentUsername);
 
+                SplitMethod splitMethod = request.getSplitMethod() == null
+                                ? SplitMethod.EQUAL
+                                : request.getSplitMethod();
+
+                if (request.getGroupId() == null
+                                && splitMethod != SplitMethod.EQUAL) {
+
+                        throw new BusinessRuleException(
+                                        "Personal expenses cannot be split");
+                }
+
                 ExpenseGroup group = null;
 
                 if (request.getGroupId() != null) {
@@ -112,9 +127,12 @@ public class ExpenseService {
                                 request.getParticipantUsernamesOrEmails());
 
                 expenseShareRepository.saveAll(
-                                buildEqualShares(
+                                buildShares(
                                                 savedExpense,
-                                                participants));
+                                                splitMethod,
+                                                participants,
+                                                request.getParticipantUsernamesOrEmails(),
+                                                request.getSplitValues()));
 
                 return ExpenseResponse.from(savedExpense);
         }
@@ -230,6 +248,160 @@ public class ExpenseService {
                 }
 
                 return participants;
+        }
+
+        /**
+         * Builds shares for the chosen split method. Share amounts are stored
+         * per participant, so the method itself does not need to be persisted.
+         */
+        private List<ExpenseShare> buildShares(
+                        Expense expense,
+                        SplitMethod method,
+                        List<User> participants,
+                        List<String> participantValues,
+                        Map<String, BigDecimal> splitValues) {
+
+                if (method == SplitMethod.EQUAL) {
+                        return buildEqualShares(expense, participants);
+                }
+
+                // participants were resolved in the same order as participantValues.
+                List<String> keys = participantValues.stream()
+                                .map(this::normalizeKey)
+                                .toList();
+
+                Map<String, BigDecimal> values = new HashMap<>();
+
+                if (splitValues != null) {
+                        for (Map.Entry<String, BigDecimal> entry : splitValues.entrySet()) {
+                                if (entry.getKey() == null
+                                                || entry.getValue() == null
+                                                || values.put(
+                                                                normalizeKey(entry.getKey()),
+                                                                entry.getValue()) != null) {
+
+                                        throw new BusinessRuleException(
+                                                        "Split values are invalid");
+                                }
+                        }
+                }
+
+                if (!values.keySet().equals(new HashSet<>(keys))) {
+                        throw new BusinessRuleException(
+                                        "Split values must be provided for every participant, and only for participants");
+                }
+
+                long totalCents = expense.getAmount()
+                                .setScale(2, RoundingMode.HALF_UP)
+                                .movePointRight(2)
+                                .longValueExact();
+
+                long[] cents = method == SplitMethod.PERCENTAGE
+                                ? percentageCents(totalCents, keys, values, participants)
+                                : customCents(totalCents, keys, values);
+
+                List<ExpenseShare> shares = new ArrayList<>();
+
+                for (int index = 0; index < participants.size(); index++) {
+                        shares.add(new ExpenseShare(
+                                        expense,
+                                        participants.get(index),
+                                        BigDecimal.valueOf(cents[index])
+                                                        .movePointLeft(2)));
+                }
+
+                return shares;
+        }
+
+        /**
+         * Percentages must total exactly 100. Each share is rounded down to the
+         * cent; the leftover cents go to participants by ascending user id.
+         */
+        private long[] percentageCents(
+                        long totalCents,
+                        List<String> keys,
+                        Map<String, BigDecimal> values,
+                        List<User> participants) {
+
+                BigDecimal percentTotal = BigDecimal.ZERO;
+                long[] cents = new long[keys.size()];
+                long assigned = 0;
+
+                for (int index = 0; index < keys.size(); index++) {
+                        BigDecimal percent = values.get(keys.get(index));
+
+                        if (percent.signum() <= 0) {
+                                throw new BusinessRuleException(
+                                                "Each percentage must be greater than zero");
+                        }
+
+                        percentTotal = percentTotal.add(percent);
+
+                        cents[index] = BigDecimal.valueOf(totalCents)
+                                        .multiply(percent)
+                                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.DOWN)
+                                        .longValueExact();
+
+                        assigned += cents[index];
+                }
+
+                if (percentTotal.compareTo(BigDecimal.valueOf(100)) != 0) {
+                        throw new BusinessRuleException(
+                                        "Percentages must total exactly 100");
+                }
+
+                List<Integer> order = new ArrayList<>();
+
+                for (int index = 0; index < participants.size(); index++) {
+                        order.add(index);
+                }
+
+                order.sort(Comparator.comparing(
+                                index -> participants.get(index).getId(),
+                                Comparator.nullsLast(Comparator.naturalOrder())));
+
+                long remaining = totalCents - assigned;
+
+                for (int position = 0; position < remaining; position++) {
+                        cents[order.get(position)]++;
+                }
+
+                return cents;
+        }
+
+        /** Custom amounts must have at most two decimals and total the expense. */
+        private long[] customCents(
+                        long totalCents,
+                        List<String> keys,
+                        Map<String, BigDecimal> values) {
+
+                long[] cents = new long[keys.size()];
+                long sum = 0;
+
+                for (int index = 0; index < keys.size(); index++) {
+                        BigDecimal amount = values.get(keys.get(index));
+
+                        if (amount.signum() <= 0
+                                        || amount.stripTrailingZeros().scale() > 2) {
+
+                                throw new BusinessRuleException(
+                                                "Each custom amount must be greater than zero with at most two decimals");
+                        }
+
+                        cents[index] = amount.movePointRight(2).longValueExact();
+                        sum += cents[index];
+                }
+
+                if (sum != totalCents) {
+                        throw new BusinessRuleException(
+                                        "Custom amounts must total the expense amount");
+                }
+
+                return cents;
+        }
+
+        private String normalizeKey(String value) {
+                return value.trim().toLowerCase(Locale.ROOT);
         }
 
         /**

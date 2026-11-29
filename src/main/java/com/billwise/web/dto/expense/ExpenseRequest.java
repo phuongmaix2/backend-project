@@ -1,6 +1,7 @@
 package com.billwise.web.dto.expense;
 
 import com.billwise.domain.ExpenseCategory;
+import com.billwise.domain.SplitMethod;
 import com.billwise.validation.ValidCurrency;
 
 import jakarta.validation.constraints.DecimalMin;
@@ -11,7 +12,9 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ExpenseRequest {
 
@@ -20,6 +23,13 @@ public class ExpenseRequest {
 
     // Users who participate in splitting this expense.
     private List<String> participantUsernamesOrEmails = new ArrayList<>();
+
+    // Defaults to EQUAL when omitted, so existing clients keep working.
+    private SplitMethod splitMethod;
+
+    // PERCENTAGE: participant -> percent. CUSTOM: participant -> amount.
+    // Keys must match participantUsernamesOrEmails. Ignored for EQUAL.
+    private Map<String, BigDecimal> splitValues = new HashMap<>();
 
     @NotBlank(message = "Description is required")
     @Size(max = 200, message = "Description must not exceed 200 characters")
@@ -38,6 +48,22 @@ public class ExpenseRequest {
 
     @NotNull(message = "Category is required")
     private ExpenseCategory category;
+
+    public SplitMethod getSplitMethod() {
+        return splitMethod;
+    }
+
+    public void setSplitMethod(SplitMethod splitMethod) {
+        this.splitMethod = splitMethod;
+    }
+
+    public Map<String, BigDecimal> getSplitValues() {
+        return splitValues;
+    }
+
+    public void setSplitValues(Map<String, BigDecimal> splitValues) {
+        this.splitValues = splitValues;
+    }
 
     public Long getGroupId() {
         return groupId;

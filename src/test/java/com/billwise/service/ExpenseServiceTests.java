@@ -4,6 +4,7 @@ import com.billwise.domain.Expense;
 import com.billwise.domain.ExpenseCategory;
 import com.billwise.domain.ExpenseGroup;
 import com.billwise.domain.User;
+import com.billwise.domain.SplitMethod;
 import com.billwise.repository.ExpenseGroupRepository;
 import com.billwise.repository.ExpenseRepository;
 import com.billwise.repository.ExpenseShareRepository;
@@ -262,6 +263,186 @@ class ExpenseServiceTests {
 
         assertThat(shares.get(2).getShareAmount())
                 .isEqualByComparingTo("3.33");
+    }
+
+    private ExpenseRequest threeMemberRequest(
+            String amount,
+            SplitMethod method,
+            java.util.Map<String, BigDecimal> splitValues) {
+
+        User alice = mock(User.class);
+        User bob = mock(User.class);
+        User charlie = mock(User.class);
+        ExpenseGroup group = mock(ExpenseGroup.class);
+
+        when(alice.getId()).thenReturn(1L);
+        when(bob.getId()).thenReturn(2L);
+        when(charlie.getId()).thenReturn(3L);
+        when(group.getId()).thenReturn(10L);
+
+        when(userRepository.findByUsername("alice"))
+                .thenReturn(Optional.of(alice));
+        when(userRepository.findByUsername("bob"))
+                .thenReturn(Optional.of(bob));
+        when(userRepository.findByUsername("charlie"))
+                .thenReturn(Optional.of(charlie));
+        when(groupRepository.findById(10L))
+                .thenReturn(Optional.of(group));
+        when(memberRepository.existsByGroupIdAndUserId(
+                org.mockito.ArgumentMatchers.eq(10L),
+                any(Long.class)))
+                .thenReturn(true);
+        when(expenseRepository.save(any(Expense.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExpenseRequest request = new ExpenseRequest();
+
+        request.setGroupId(10L);
+        request.setParticipantUsernamesOrEmails(
+                List.of("alice", "bob", "charlie"));
+        request.setDescription("Dinner");
+        request.setAmount(new BigDecimal(amount));
+        request.setCurrency("EUR");
+        request.setExpenseDate(LocalDate.of(2026, 11, 15));
+        request.setCategory(ExpenseCategory.FOOD);
+        request.setSplitMethod(method);
+        request.setSplitValues(splitValues);
+
+        return request;
+    }
+
+    private List<ExpenseShare> savedShares() {
+        ArgumentCaptor<List<ExpenseShare>> captor = ArgumentCaptor.forClass(List.class);
+
+        verify(expenseShareRepository).saveAll(captor.capture());
+
+        return captor.getValue();
+    }
+
+    @Test
+    void splitsExpenseByPercentage() {
+        var request = threeMemberRequest(
+                "100.00",
+                SplitMethod.PERCENTAGE,
+                java.util.Map.of(
+                        "alice", new BigDecimal("50"),
+                        "bob", new BigDecimal("30"),
+                        "charlie", new BigDecimal("20")));
+
+        expenseService.createExpense("alice", request);
+
+        List<ExpenseShare> shares = savedShares();
+
+        assertThat(shares.get(0).getShareAmount()).isEqualByComparingTo("50.00");
+        assertThat(shares.get(1).getShareAmount()).isEqualByComparingTo("30.00");
+        assertThat(shares.get(2).getShareAmount()).isEqualByComparingTo("20.00");
+    }
+
+    @Test
+    void percentageRoundingGivesLeftoverCentsToLowestUserIds() {
+        var request = threeMemberRequest(
+                "10.00",
+                SplitMethod.PERCENTAGE,
+                java.util.Map.of(
+                        "alice", new BigDecimal("33.33"),
+                        "bob", new BigDecimal("33.33"),
+                        "charlie", new BigDecimal("33.34")));
+
+        expenseService.createExpense("alice", request);
+
+        List<ExpenseShare> shares = savedShares();
+
+        // Floors: 3.33, 3.33, 3.33 (9.99). The leftover cent goes to alice (id 1).
+        assertThat(shares.get(0).getShareAmount()).isEqualByComparingTo("3.34");
+        assertThat(shares.get(1).getShareAmount()).isEqualByComparingTo("3.33");
+        assertThat(shares.get(2).getShareAmount()).isEqualByComparingTo("3.33");
+
+        assertThat(shares.stream()
+                .map(ExpenseShare::getShareAmount)
+                .reduce(BigDecimal.ZERO, BigDecimal::add))
+                .isEqualByComparingTo("10.00");
+    }
+
+    @Test
+    void rejectsPercentagesThatDoNotTotal100() {
+        var request = threeMemberRequest(
+                "100.00",
+                SplitMethod.PERCENTAGE,
+                java.util.Map.of(
+                        "alice", new BigDecimal("50"),
+                        "bob", new BigDecimal("30"),
+                        "charlie", new BigDecimal("30")));
+
+        assertThatThrownBy(() -> expenseService.createExpense("alice", request))
+                .isInstanceOf(com.billwise.exception.BusinessRuleException.class)
+                .hasMessageContaining("100");
+    }
+
+    @Test
+    void splitsExpenseByCustomAmounts() {
+        var request = threeMemberRequest(
+                "20.50",
+                SplitMethod.CUSTOM,
+                java.util.Map.of(
+                        "alice", new BigDecimal("10.00"),
+                        "bob", new BigDecimal("7.25"),
+                        "charlie", new BigDecimal("3.25")));
+
+        expenseService.createExpense("alice", request);
+
+        List<ExpenseShare> shares = savedShares();
+
+        assertThat(shares.get(0).getShareAmount()).isEqualByComparingTo("10.00");
+        assertThat(shares.get(1).getShareAmount()).isEqualByComparingTo("7.25");
+        assertThat(shares.get(2).getShareAmount()).isEqualByComparingTo("3.25");
+    }
+
+    @Test
+    void rejectsCustomAmountsThatDoNotTotalTheExpense() {
+        var request = threeMemberRequest(
+                "20.50",
+                SplitMethod.CUSTOM,
+                java.util.Map.of(
+                        "alice", new BigDecimal("10.00"),
+                        "bob", new BigDecimal("7.25"),
+                        "charlie", new BigDecimal("3.00")));
+
+        assertThatThrownBy(() -> expenseService.createExpense("alice", request))
+                .isInstanceOf(com.billwise.exception.BusinessRuleException.class)
+                .hasMessageContaining("total");
+    }
+
+    @Test
+    void rejectsSplitValuesMissingAParticipant() {
+        var request = threeMemberRequest(
+                "20.00",
+                SplitMethod.CUSTOM,
+                java.util.Map.of(
+                        "alice", new BigDecimal("10.00"),
+                        "bob", new BigDecimal("10.00")));
+
+        assertThatThrownBy(() -> expenseService.createExpense("alice", request))
+                .isInstanceOf(com.billwise.exception.BusinessRuleException.class);
+    }
+
+    @Test
+    void rejectsSplittingAPersonalExpense() {
+        User user = mock(User.class);
+
+        when(userRepository.findByUsername("alice"))
+                .thenReturn(Optional.of(user));
+
+        ExpenseRequest request = new ExpenseRequest();
+
+        request.setDescription("Lunch");
+        request.setAmount(new BigDecimal("10.00"));
+        request.setCurrency("EUR");
+        request.setExpenseDate(LocalDate.of(2026, 11, 15));
+        request.setCategory(ExpenseCategory.FOOD);
+        request.setSplitMethod(SplitMethod.PERCENTAGE);
+
+        assertThatThrownBy(() -> expenseService.createExpense("alice", request))
+                .isInstanceOf(com.billwise.exception.BusinessRuleException.class);
     }
 
     @Test
