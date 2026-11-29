@@ -415,6 +415,21 @@ class ExpenseServiceTests {
     }
 
     @Test
+    void rejectsNonPositivePercentage() {
+        var request = threeMemberRequest(
+                "100.00",
+                SplitMethod.PERCENTAGE,
+                java.util.Map.of(
+                        "alice", new BigDecimal("50"),
+                        "bob", BigDecimal.ZERO,
+                        "charlie", new BigDecimal("50")));
+
+        assertThatThrownBy(() -> expenseService.createExpense("alice", request))
+                .isInstanceOf(com.billwise.exception.BusinessRuleException.class)
+                .hasMessageContaining("greater than zero");
+    }
+
+    @Test
     void splitsExpenseByCustomAmounts() {
         var request = threeMemberRequest(
                 "20.50",
@@ -449,6 +464,21 @@ class ExpenseServiceTests {
     }
 
     @Test
+    void rejectsCustomAmountWithMoreThanTwoDecimalPlaces() {
+        var request = threeMemberRequest(
+                "20.50",
+                SplitMethod.CUSTOM,
+                java.util.Map.of(
+                        "alice", new BigDecimal("10.001"),
+                        "bob", new BigDecimal("7.249"),
+                        "charlie", new BigDecimal("3.250")));
+
+        assertThatThrownBy(() -> expenseService.createExpense("alice", request))
+                .isInstanceOf(com.billwise.exception.BusinessRuleException.class)
+                .hasMessageContaining("at most two decimals");
+    }
+
+    @Test
     void rejectsSplitValuesMissingAParticipant() {
         var request = threeMemberRequest(
                 "20.00",
@@ -459,6 +489,22 @@ class ExpenseServiceTests {
 
         assertThatThrownBy(() -> expenseService.createExpense("alice", request))
                 .isInstanceOf(com.billwise.exception.BusinessRuleException.class);
+    }
+
+    @Test
+    void rejectsSplitValueForNonParticipant() {
+        var request = threeMemberRequest(
+                "20.00",
+                SplitMethod.CUSTOM,
+                java.util.Map.of(
+                        "alice", new BigDecimal("10.00"),
+                        "bob", new BigDecimal("5.00"),
+                        "charlie", new BigDecimal("5.00"),
+                        "david", new BigDecimal("1.00")));
+
+        assertThatThrownBy(() -> expenseService.createExpense("alice", request))
+                .isInstanceOf(com.billwise.exception.BusinessRuleException.class)
+                .hasMessageContaining("only for participants");
     }
 
     @Test
