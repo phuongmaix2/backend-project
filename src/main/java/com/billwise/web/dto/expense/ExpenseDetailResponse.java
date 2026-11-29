@@ -20,11 +20,13 @@ public record ExpenseDetailResponse(
         LocalDate expenseDate,
         ExpenseCategory category,
         LocalDateTime createdAt,
+        boolean canEdit,
         List<ExpenseShareResponse> shares) {
 
     public static ExpenseDetailResponse from(
             Expense expense,
-            List<ExpenseShare> shares) {
+            List<ExpenseShare> shares,
+            boolean canEdit) {
 
         return new ExpenseDetailResponse(
                 expense.getId(),
@@ -37,6 +39,7 @@ public record ExpenseDetailResponse(
                 expense.getExpenseDate(),
                 expense.getCategory(),
                 expense.getCreatedAt(),
+                canEdit,
                 shares.stream()
                         .map(ExpenseShareResponse::from)
                         .toList());

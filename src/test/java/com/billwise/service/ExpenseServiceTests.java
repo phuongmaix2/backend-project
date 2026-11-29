@@ -266,6 +266,7 @@ class ExpenseServiceTests {
                 "alice");
 
         assertThat(response.description()).isEqualTo("Dinner");
+        assertThat(response.canEdit()).isTrue();
         assertThat(response.shares())
                 .extracting(share -> share.participantUsername())
                 .containsExactly("alice", "bob");

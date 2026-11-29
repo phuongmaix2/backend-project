@@ -182,7 +182,7 @@ public class ExpenseService {
 
                 User user = findUser(currentUsername);
 
-                findGroup(groupId);
+                ExpenseGroup group = findGroup(groupId);
                 requireMember(groupId, user.getId());
 
                 Expense expense = expenseRepository
@@ -207,7 +207,17 @@ public class ExpenseService {
                                                 String.CASE_INSENSITIVE_ORDER))
                                 .toList();
 
-                return ExpenseDetailResponse.from(expense, shares);
+                boolean canEdit = Objects.equals(
+                                expense.getCreator().getId(),
+                                user.getId())
+                                || Objects.equals(
+                                                group.getOwner().getId(),
+                                                user.getId());
+
+                return ExpenseDetailResponse.from(
+                                expense,
+                                shares,
+                                canEdit);
         }
 
         @Transactional
