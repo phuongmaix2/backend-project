@@ -1,0 +1,2 @@
+ALTER TABLE expenses
+    ADD COLUMN split_method VARCHAR(20) NOT NULL DEFAULT 'EQUAL';

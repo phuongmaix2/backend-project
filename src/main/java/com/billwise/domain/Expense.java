@@ -43,6 +43,10 @@ public class Expense {
     @Column(nullable = false, length = 30)
     private ExpenseCategory category;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "split_method", nullable = false, length = 20)
+    private SplitMethod splitMethod = SplitMethod.EQUAL;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -107,6 +111,16 @@ public class Expense {
 
     public ExpenseCategory getCategory() {
         return category;
+    }
+
+    public SplitMethod getSplitMethod() {
+        return splitMethod;
+    }
+
+    public void setSplitMethod(SplitMethod splitMethod) {
+        this.splitMethod = splitMethod == null
+                ? SplitMethod.EQUAL
+                : splitMethod;
     }
 
     public LocalDateTime getCreatedAt() {

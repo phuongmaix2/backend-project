@@ -3,6 +3,7 @@ package com.billwise.web.dto.expense;
 import com.billwise.domain.Expense;
 import com.billwise.domain.ExpenseCategory;
 import com.billwise.domain.ExpenseShare;
+import com.billwise.domain.SplitMethod;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -19,6 +20,7 @@ public record ExpenseDetailResponse(
         String currency,
         LocalDate expenseDate,
         ExpenseCategory category,
+        SplitMethod splitMethod,
         LocalDateTime createdAt,
         boolean canEdit,
         List<ExpenseShareResponse> shares) {
@@ -38,6 +40,7 @@ public record ExpenseDetailResponse(
                 expense.getCurrency(),
                 expense.getExpenseDate(),
                 expense.getCategory(),
+                expense.getSplitMethod(),
                 expense.getCreatedAt(),
                 canEdit,
                 shares.stream()

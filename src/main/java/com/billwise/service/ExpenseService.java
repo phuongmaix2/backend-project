@@ -123,6 +123,8 @@ public class ExpenseService {
                                 request.getExpenseDate(),
                                 request.getCategory());
 
+                expense.setSplitMethod(splitMethod);
+
                 Expense savedExpense = expenseRepository.save(expense);
 
                 List<User> participants = resolveParticipants(
@@ -282,6 +284,7 @@ public class ExpenseService {
                 expense.setCurrency(request.getCurrency());
                 expense.setExpenseDate(request.getExpenseDate());
                 expense.setCategory(request.getCategory());
+                expense.setSplitMethod(splitMethod);
 
                 List<ExpenseShare> shares = buildShares(
                                 expense,
